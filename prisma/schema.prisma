@@ -1,0 +1,222 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique
+  email     String   @unique
+  firstName String?
+  lastName  String?
+  imageUrl  String?
+  plan      Plan     @default(FREE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  connections    Connection[]
+  templates      Template[]
+  tags           Tag[]
+  imports        Import[]
+  reminders      Reminder[]
+  messageHistory MessageHistory[]
+  auditLogs      AuditLog[]
+
+  @@map("users")
+}
+
+enum Plan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+model Connection {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName    String
+  lastName     String
+  emailAddress String?
+  company      String?
+  position     String?
+  connectedOn  DateTime?
+  linkedinUrl  String?
+  contactStatus ContactStatus @default(NOT_CONTACTED)
+  contactedAt  DateTime?
+  notes        String?       @db.Text
+  isNew        Boolean       @default(false)
+  fingerprint  String
+  importId     String?
+  import       Import?       @relation(fields: [importId], references: [id])
+  tags         ConnectionTag[]
+  reminders    Reminder[]
+  messageHistory MessageHistory[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@unique([userId, fingerprint])
+  @@index([userId])
+  @@index([userId, contactStatus])
+  @@index([userId, isNew])
+  @@index([fingerprint])
+  @@map("connections")
+}
+
+enum ContactStatus {
+  NOT_CONTACTED
+  CONTACTED
+  REPLIED
+  FOLLOW_UP_NEEDED
+  CONVERTED
+  ARCHIVED
+}
+
+model Import {
+  id             String       @id @default(cuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName       String
+  totalRows      Int
+  newConnections Int          @default(0)
+  duplicates     Int          @default(0)
+  status         ImportStatus @default(PENDING)
+  errorMessage   String?
+  connections    Connection[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([userId])
+  @@map("imports")
+}
+
+enum ImportStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Template {
+  id          String           @id @default(cuid())
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  content     String           @db.Text
+  category    TemplateCategory @default(CONNECTION_REQUEST)
+  description String?
+  isDefault   Boolean          @default(false)
+  usageCount  Int              @default(0)
+  messageHistory MessageHistory[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([userId])
+  @@index([userId, category])
+  @@map("templates")
+}
+
+enum TemplateCategory {
+  CONNECTION_REQUEST
+  FOLLOW_UP
+  INTRODUCTION
+  JOB_INQUIRY
+  COLLABORATION
+  THANK_YOU
+  CUSTOM
+}
+
+model Tag {
+  id          String          @id @default(cuid())
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  color       String          @default("#6366f1")
+  isSystem    Boolean         @default(false)
+  connections ConnectionTag[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("tags")
+}
+
+model ConnectionTag {
+  connectionId String
+  tagId        String
+  connection   Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  tag          Tag        @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  assignedAt   DateTime   @default(now())
+
+  @@id([connectionId, tagId])
+  @@map("connection_tags")
+}
+
+model Reminder {
+  id           String         @id @default(cuid())
+  userId       String
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  connectionId String
+  connection   Connection     @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  title        String
+  note         String?        @db.Text
+  dueAt        DateTime
+  status       ReminderStatus @default(PENDING)
+  emailSent    Boolean        @default(false)
+  emailSentAt  DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([userId])
+  @@index([userId, status])
+  @@index([dueAt, status])
+  @@map("reminders")
+}
+
+enum ReminderStatus {
+  PENDING
+  COMPLETED
+  DISMISSED
+  OVERDUE
+}
+
+model MessageHistory {
+  id           String     @id @default(cuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  connectionId String
+  connection   Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  templateId   String?
+  template     Template?  @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  content      String     @db.Text
+  aiGenerated  Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+
+  @@index([userId])
+  @@index([connectionId])
+  @@map("message_history")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action     String
+  entityType String?
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([userId, action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
